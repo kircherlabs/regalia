@@ -5,9 +5,9 @@ import { Icon, PawnBadge } from './icons.tsx';
 
 type Props = {
   board: Public; active?: Set<Pawn>; choices: Set<Pawn>; selected?: Pawn | null;
-  previewPawn?: Pawn | null; onTile?: (tile: Pawn) => void;
+  pendingPawn?: Pawn | null; previewPawn?: Pawn | null; onTile?: (tile: Pawn) => void;
 };
-export function Queue({ board, active, choices, selected, previewPawn, onTile }: Props) {
+export function Queue({ board, active, choices, selected, pendingPawn, previewPawn, onTile }: Props) {
   const refs = useRef(new Map<Pawn, HTMLButtonElement>());
   const previous = useRef(new Map<Pawn, { rect: DOMRect; neutral: boolean; index: number }>());
   useLayoutEffect(() => {
@@ -27,8 +27,15 @@ export function Queue({ board, active, choices, selected, previewPawn, onTile }:
     }
     previous.current = current;
   }, [board.queue]);
+  const eligible = board.queue.filter(tile => choices.has(tile.id));
+  const hasNeutral = eligible.some(tile => tile.neutral);
+  const hasPawn = eligible.some(tile => !tile.neutral);
+  const prompt = pendingPawn && eligible.length > 0 && (hasPawn && hasNeutral
+    ? 'Use the ' + pendingPawn + ' tile or a highlighted Neutral Tile for this move.'
+    : hasNeutral ? 'Use a highlighted Neutral Tile for this move.' : 'Use the ' + pendingPawn + ' tile for this move.');
   return <section className="card queue-card" aria-label="Action queue">
     <div className="panel-heading"><h2>Action queue</h2>{choices.size > 0 && <span className="queue-prompt"><Icon name="spark" size={13}/>Choose a tile</span>}</div>
+    <div aria-live="polite">{prompt && <p className="queue-instruction" id="queue-instruction">{prompt}</p>}</div>
     <div className="queue-tiles">
       {board.queue.map((tile, index) => {
         const flags = permissions(index);
@@ -41,6 +48,7 @@ export function Queue({ board, active, choices, selected, previewPawn, onTile }:
         return <button className={'queue-tile ' + status} type="button" key={tile.id}
           ref={node => { if (node) refs.current.set(tile.id, node); else refs.current.delete(tile.id); }}
           onClick={() => onTile?.(tile.id)} aria-disabled={!onTile || (active ? !active.has(tile.id) : false)}
+          aria-describedby={prompt && choices.has(tile.id) ? 'queue-instruction' : undefined}
           aria-pressed={selected === tile.id} aria-label={(index + 1) + '. ' + name + '. ' + capability} data-tile={tile.id}>
           <span className="tile-index">{index + 1}</span>
           <span className="tile-icon">

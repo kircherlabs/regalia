@@ -143,7 +143,6 @@
   .turn-number { border: 1px solid var(--line); padding: 5px 9px; border-radius: 6px; color: var(--gold-text); font-weight: 750; font-size: .72rem; letter-spacing: .08em; display: flex; flex: 0 0 auto; }
   .board-case { display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at center, #303839, #23292b 77%); border-block: 1px solid #202527; }
   .game-board { display: block; width: min(100%, 700px); max-height: min(72vh, 660px); aspect-ratio: 1394 / 1341; }
-  .board-decoration { fill: none; stroke: #b2a689; stroke-width: 1.7; opacity: .28; }
   .board-rim { fill: #272e2f; stroke: #96917e; stroke-width: 13; stroke-linejoin: round; }
   .board-rim.shade { fill: #181e20; stroke: #181e20; stroke-width: 23; }
   .board-space.interactive { cursor: pointer; outline: none; touch-action: manipulation; }
@@ -155,9 +154,10 @@
   .floor.amber { fill: #797667; }
   .floor.gold { fill: #bd9f61; }
   .floor.closed { fill: #535455; }
-  .floor.last { stroke: #d0c4aa; stroke-width: 5; }
-  .floor.invalid { stroke: #ffc0b9; stroke-width: 12; }
-  .board-space:focus-visible .floor { stroke: #ffefc4; stroke-width: 12; }
+  .space-outline { fill: none; stroke: none; stroke-width: 24; stroke-linejoin: round; }
+  .space-outline.last { stroke: #d0c4aa; opacity: .75; }
+  .board-space:focus-visible .space-outline { stroke: #ffefc4; opacity: 1; }
+  .space-outline.invalid { stroke: #ffc0b9; opacity: 1; }
   .lion-mark { fill: none; stroke: #f6dbac; stroke-linejoin: round; stroke-linecap: round; stroke-width: 4.5; opacity: .67; pointer-events: none; }
   .regalia-crest { color: #3d322d; pointer-events: none; }
   .florette path { fill: #bcb6a6; stroke: #303637; stroke-width: 6; }
@@ -173,15 +173,20 @@
   .identity-ring { fill: none; stroke-width: 9; filter: drop-shadow(0 0 5px #141a1b); }
   .identity-ring.chosen { stroke: var(--chosen-ring); }
   .identity-ring.quarry { stroke: var(--quarry-ring); stroke-dasharray: 29 13; }
-  .destination { pointer-events: none; }
-  .destination-field { fill: var(--move-fill); stroke: var(--move-stroke); stroke-width: 8; stroke-linejoin: round; }
+  .destination { pointer-events: none; --destination-edge: var(--move-stroke); --destination-wash: var(--move-fill); }
+  .destination.capture { --destination-edge: var(--capture-stroke); --destination-wash: var(--capture-fill); }
+  .destination.claim { --destination-edge: #ffe7a0; --destination-wash: #f7d67e40; }
+  .destination-field { fill: none; stroke: var(--destination-edge); stroke-width: 24; stroke-linejoin: round; }
   .destination-core { fill: #d9f7ee; stroke: #253332; stroke-width: 3; }
-  .destination.preview:not(.intended) .destination-field { stroke-dasharray: 17 11; fill-opacity: .65; }
+  .destination.preview .destination-field { stroke-dasharray: 22 13; }
   .destination.preview:not(.intended) .destination-core { fill: #e2f3ee; r: 9px; }
-  .destination.intended .destination-field { stroke-width: 11; }
-  .destination.capture .destination-field { stroke: var(--capture-stroke); fill: var(--capture-fill); }
+  .destination.intended .destination-field, [data-highlights="fill"] .destination-field { fill: var(--destination-wash); }
+  .destination-state { display: none; fill: none; stroke: var(--destination-edge); stroke-width: 5; }
+  [data-highlights="fill"] .destination-field { stroke: none; }
+  [data-highlights="fill"] .destination-state { display: inline; }
+  .destination.preview .destination-state, .target-ring.preview { stroke-dasharray: 14 9; }
+  .board-space:focus-visible .destination { filter: brightness(1.24); }
   .target-ring { stroke: var(--target-stroke); stroke-width: 8; filter: drop-shadow(0 0 5px #251c1d); }
-  .destination.claim .destination-field { stroke: #ffe7a0; fill: #f7d67e24; stroke-width: 10; }
   .capture-shadow { animation: vanish .24s ease-out both; color: #7b3d4d; }
   .capture-shadow circle { fill: #ffb6b7; stroke: #3a2631; stroke-width: 5; }
   .table-footer { display: flex; min-height: 44px; justify-content: flex-end; align-items: center; padding: 0 14px; }
@@ -193,6 +198,7 @@
   .queue-card, .dossier, .result-card, .identity-picker { padding: 13px; }
   .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 33px; margin-bottom: 8px; }
   .queue-prompt { display: inline-flex; align-items: center; gap: 4px; color: var(--gold-text); font-size: .78rem; font-weight: 720; }
+  .queue-instruction { margin: -3px 0 8px; color: var(--muted); font-size: .8rem; }
   .queue-tiles { display: grid; gap: 4px; }
   .queue-tile { display: grid; grid-template-columns: 28px 32px minmax(0, 1fr) auto; gap: 6px; align-items: center; text-align: left; min-height: 46px; padding: 4px 6px; background: var(--rank-bg); border: 1px solid var(--rank-edge); border-radius: 7px; position: relative; }
   .capture-tile { --rank-color: #85454f; --rank-bg: #ede1e1; --rank-edge: #cdb1b4; }

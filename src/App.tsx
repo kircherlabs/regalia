@@ -99,8 +99,8 @@ export default function App() {
     if (!usable.has(id)) { inform('This action tile has no legal destinations.', board.positions[pawn] ?? undefined); return; }
     if (id === tile) { clear(); return; }
     setFeedback(null);
+    if (!pawnMoves.some(move => move.tile === id && move.to === intent)) setIntent(null);
     setSelected(pawn);
-    setIntent(null);
     setTile(id);
   }
   function onSpace(to: Space) {
@@ -162,7 +162,8 @@ export default function App() {
   else if (mode === 'observe') guidance = match.paused ? 'Simulation paused.' : 'The computer is thinking.';
   else if (board.phase === 'choosing') guidance = 'Waiting for the other player to choose an identity.';
   else if (!isTurn) guidance = mode === 'solo' ? 'Opponent is thinking.' : "Wait for your opponent's turn.";
-  else if (awaitingTile) guidance = intent ? 'Choose a glowing tile for this destination.' : 'Choose a glowing action tile for the ' + selected + '.';
+  else if (awaitingTile) guidance = intent ? 'Choose a tile in the action queue.' : 'Choose a glowing action tile for the ' + selected + '.';
+  else if (tile && intent && marked.some(move => move.to === intent)) guidance = 'Tap the marked destination again to move.';
   else if (marked.some(move => move.to === REGALIA)) guidance = 'You can claim the Regalia.';
   else if (marked.length && marked.every(move => move.capture)) guidance = 'Choose a highlighted pawn to capture.';
   else if (marked.length) guidance = 'Select a highlighted destination.';
@@ -224,7 +225,8 @@ export default function App() {
             {choosing && <IdentityCards hand={choosing.hand} board={board} preview={identityPreview} pending={pending}
               onPreview={setIdentityPreview} onChoose={match.selectIdentity}/>}
             <Queue board={board} active={isTurn ? usable : undefined} choices={choices} selected={tile}
-              previewPawn={choosing ? identityPreview : null} onTile={canInteract ? onTile : undefined}/>
+              pendingPawn={awaitingTile && intent ? selected : null} previewPawn={choosing ? identityPreview : null}
+              onTile={canInteract ? onTile : undefined}/>
             {privateView?.chosen && <Dossier own={privateView} board={board} hidden={hidden} highlighted={showQuarry}
               onToggle={toggleConceal} onHighlight={() => setShowQuarry(value => !value)}/>}
             {!finished && !choosing && mode !== 'tutorial' && <div className="game-controls">
@@ -243,6 +245,7 @@ export default function App() {
     {dialog === 'settings' && <Modal title="Settings" close={() => open(null)}>
       <div className="settings-list">
         <label>Appearance<select value={settings.theme} onChange={event => match.setSettings({ ...settings, theme: event.target.value as 'light' | 'dark' })}><option value="dark">Midnight</option><option value="light">Ivory</option></select></label>
+        <label>Move highlights<select value={settings.highlights} onChange={event => match.setSettings({ ...settings, highlights: event.target.value === 'fill' ? 'fill' : 'outline' })}><option value="outline">Outline</option><option value="fill">Fill</option></select></label>
         <label>Monochrome pawns<input type="checkbox" checked={settings.monochrome} onChange={event => match.setSettings({ ...settings, monochrome: event.target.checked })}/></label>
         <label>Red–green colorblind mode<input type="checkbox" checked={settings.colorblind} onChange={event => match.setSettings({ ...settings, colorblind: event.target.checked })}/></label>
         <label>Sound effects<input type="checkbox" checked={settings.sound} onChange={event => { if (event.target.checked) armAudio(); match.setSettings({ ...settings, sound: event.target.checked }); }}/></label>

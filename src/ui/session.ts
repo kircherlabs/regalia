@@ -7,8 +7,8 @@ export type Mode = 'home' | 'solo' | 'local' | 'online' | 'observe' | 'tutorial'
 export type LocalMode = 'solo' | 'local' | 'observe';
 export type Save = { game: Game; level: Level };
 export type Saves = Partial<Record<LocalMode, Save>>;
-export type Settings = { theme: 'light' | 'dark'; sound: boolean; motion: boolean; randomFirst: boolean; monochrome: boolean; colorblind: boolean };
-export const defaultSettings: Settings = { theme: 'dark', sound: false, motion: true, randomFirst: false, monochrome: false, colorblind: false };
+export type Settings = { theme: 'light' | 'dark'; sound: boolean; motion: boolean; randomFirst: boolean; monochrome: boolean; colorblind: boolean; highlights: 'outline' | 'fill' };
+export const defaultSettings: Settings = { theme: 'dark', sound: false, motion: true, randomFirst: false, monochrome: false, colorblind: false, highlights: 'outline' };
 const saveKey = 'regalia-saves-v1';
 const settingsKey = 'regalia-settings-v1';
 
@@ -27,7 +27,7 @@ export function readSettings(): Settings {
     return {
       theme: saved.appearanceVersion === 2 && saved.theme === 'light' ? 'light' : 'dark', motion: saved.motion !== false,
       sound: saved.sound === true, randomFirst: saved.randomFirst === true, monochrome: saved.monochrome === true,
-      colorblind: saved.colorblind === true,
+      colorblind: saved.colorblind === true, highlights: saved.highlights === 'fill' ? 'fill' : 'outline',
     };
   } catch { return defaultSettings; }
 }
@@ -36,6 +36,7 @@ export function applySettings(settings: Settings) {
   document.documentElement.dataset.motion = settings.motion ? 'on' : 'off';
   document.documentElement.dataset.pawns = settings.monochrome ? 'mono' : 'color';
   document.documentElement.dataset.colorblind = settings.colorblind ? 'on' : 'off';
+  document.documentElement.dataset.highlights = settings.highlights;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', settings.theme === 'dark' ? '#1b2029' : '#f4f1e8');
   try { localStorage.setItem(settingsKey, JSON.stringify({ ...settings, appearanceVersion: 2 })); } catch { /* Disabled storage. */ }
 }

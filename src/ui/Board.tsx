@@ -28,8 +28,10 @@ export function Board({ board, selected, playable, marked = [], preview, intent,
   return <svg id="regalia-board" className="game-board" viewBox="-67 -59 1394 1341" role="group" aria-label="Regalia game board" onClick={onClear}>
     <defs>
       <pattern id="closed-pattern" width="24" height="24" patternTransform="rotate(42)" patternUnits="userSpaceOnUse"><path d="M0 0v24" stroke="#d5c6b7" opacity=".14" strokeWidth="4"/></pattern>
+      {labels.map(space => <mask key={space} id={'inset-' + space} maskUnits="userSpaceOnUse" x="-67" y="-59" width="1394" height="1341">
+        <polygon points={PANELS[space].points} fill="white" stroke="black" strokeWidth="12" strokeLinejoin="round"/>
+      </mask>)}
     </defs>
-    <circle className="board-decoration" cx="630" cy="611" r="643" pointerEvents="none"/>
     <polygon className="board-rim shade" points={OUTLINE} transform="translate(0 8)"/>
     <polygon className="board-rim" points={OUTLINE}/>
     {labels.map(space => {
@@ -44,20 +46,24 @@ export function Board({ board, selected, playable, marked = [], preview, intent,
       const description = closed ? ' · closed' : mark ? (mark.capture ? ' · legal capture' : ' · legal destination')
         + (preview ? ' after choosing a tile' : '') : active ? ' · available' : '';
       const kind = mark?.capture ? 'capture' : space === REGALIA ? 'claim' : 'quiet';
+      const mask = 'url(#inset-' + space + ')';
       return <g key={space} role={onSpace ? 'button' : undefined} tabIndex={onSpace ? 0 : undefined} aria-label={label + description}
         className={'board-space' + (onSpace ? ' interactive' : '')} data-space={space}
         onClick={event => { event.stopPropagation(); onSpace?.(space); }} onKeyDown={event => keyAction(event, space)}>
-        <polygon className={'floor ' + style.color + (closed ? ' closed' : '') + (last?.to === space ? ' last' : '') + (invalid === space ? ' invalid' : '')} points={style.points}/>
+        <polygon className={'floor ' + style.color + (closed ? ' closed' : '')} points={style.points}/>
         {closed && <polygon points={style.points} fill="url(#closed-pattern)" pointerEvents="none"/>}
+        {!mark && <polygon className={'space-outline' + (last?.to === space ? ' last' : '') + (invalid === space ? ' invalid' : '')}
+          points={style.points} mask={mask} pointerEvents="none"/>}
         {isLion(space) && (!pawn || closed) && <g className="lion-mark" transform={'translate('+x+' '+y+')'}>
           {closed ? <path d="m-13-13 26 26m0-26-26 26"/> : <path d="M-20-12L-8-8l8-14 8 14 12-4-5 26L0 24l-15-10z"/>}
         </g>}
+        {mark && <g className={'destination ' + kind + (preview ? ' preview' : '') + (intent === space ? ' intended' : '')}>
+          <polygon className="destination-field" points={style.points} mask={mask}/>
+          {kind === 'quiet' && <circle cx={x} cy={y} r="12" className="destination-core"/>}
+          {kind !== 'capture' && <circle cx={x} cy={y} r={kind === 'claim' ? 62 : 23} className="destination-state"/>}
+        </g>}
         {space === REGALIA && <g className="regalia-crest" transform={'translate('+(x-43)+' '+(y-41)+') scale(3.6)'}>
           <Glyph pawn="King"/>
-        </g>}
-        {mark && <g className={'destination ' + kind + (preview ? ' preview' : '') + (intent === space ? ' intended' : '')}>
-          <polygon className="destination-field" points={style.points}/>
-          {kind === 'quiet' && <circle cx={x} cy={y} r="12" className="destination-core"/>}
         </g>}
       </g>;
     })}
@@ -79,7 +85,7 @@ export function Board({ board, selected, playable, marked = [], preview, intent,
         <circle className="token-disc" r="53"/>
         <circle className="token-inset" r="45"/>
         <g transform="translate(-31 -31) scale(2.58)"><Glyph pawn={pawn}/></g>
-        {marks.get(space)?.capture && <circle r="62" className="target-ring"/>}
+        {marks.get(space)?.capture && <circle r="62" className={'target-ring' + (preview ? ' preview' : '')}/>}
       </g>;
     })}
   </svg>;
