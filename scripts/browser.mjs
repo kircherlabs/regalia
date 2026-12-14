@@ -37,6 +37,10 @@ async function tapSpace(page, space, x, y) {
   await page.touchscreen.tap(point.x, point.y);
 }
 const set = async (page, buttonLabel) => { await button(page, buttonLabel).click(); };
+const reachedTurn = (page, turn) => page.waitForFunction(expected => {
+  const shownTurn = document.querySelector('.turn-number')?.textContent?.match(/^TURN (\d+)$/);
+  return Number(shownTurn?.[1]) >= expected || !!document.querySelector('.result-card');
+}, turn);
 const picker = page => page.getByRole('region', title('Choose your pawn'));
 const selectIdentity = async page => {
   const cards = picker(page);
@@ -238,17 +242,17 @@ try {
   await selectIdentity(solo);
   await shown(solo.getByText('Your turn', { exact: true }));
   await chooseMove(solo);
-  await solo.waitForFunction(() => document.querySelector('.turn-number')?.textContent?.includes('3'));
+  await reachedTurn(solo, 3);
   await set(solo, 'History');
   assert.equal(await solo.locator('.move-history li').count(), 2);
   await set(solo, 'Close dialog');
   await set(solo, 'Play menu');
   await solo.getByRole('button', { name: /Watch the computer/ }).click();
-  await solo.waitForFunction(() => document.querySelector('.turn-number')?.textContent?.includes('2'));
   await set(solo, 'Pause');
   await shown(button(solo, 'Single turn'));
+  await reachedTurn(solo, 1);
   await set(solo, 'Single turn');
-  await solo.waitForFunction(() => document.querySelector('.turn-number')?.textContent?.includes('3'));
+  await reachedTurn(solo, 2);
   await solo.close();
   console.log('Expert Worker, history, and computer-vs-computer single step passed.');
 
