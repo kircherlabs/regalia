@@ -1,0 +1,59 @@
+{
+  "games": 10000,
+  "seed": 20261213,
+  "cap": 240,
+  "firstWins": 4995,
+  "secondWins": 4881,
+  "draws": 0,
+  "terminationReasons": {
+    "identity": 3927,
+    "quarry": 860,
+    "regalia": 4632,
+    "fourth": 457
+  },
+  "capped": 124,
+  "repeatedPublicStates": 173,
+  "lengths": {
+    "min": 2,
+    "median": 17,
+    "p95": 49,
+    "max": 240,
+    "avg": 23.1808
+  },
+  "illegalStates": 0,
+  "crashes": 0,
+  "identities": {
+    "Priestess": {
+      "selected": 2514,
+      "won": 1233
+    },
+    "Assassin": {
+      "selected": 2455,
+      "won": 1226
+    },
+    "Wizard": {
+      "selected": 2599,
+      "won": 1266
+    },
+    "Demon": {
+      "selected": 2566,
+      "won": 1240
+    },
+    "Knight": {
+      "selected": 2548,
+      "won": 1264
+    },
+    "King": {
+      "selected": 2444,
+      "won": 1168
+    },
+    "Jester": {
+      "selected": 2448,
+      "won": 1269
+    },
+    "Archer": {
+      "selected": 2426,
+      "won": 1210
+    }
+  }
+}

@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+
+const managed = !process.env.ENTHRONE_TEST_URL;
+const port = process.env.ENTHRONE_TEST_PORT || '4177';
+const base = process.env.ENTHRONE_TEST_URL || 'http://127.0.0.1:' + port + '/enthrone/';
+const server = managed ? spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'scripts/play.ts'], {
+  env: { ...process.env, PORT: port, PREVIEW_PREFIX: '/enthrone', DATABASE_PATH: ':memory:' },
+  stdio: ['ignore', 'pipe', 'inherit'],
+}) : null;
+if (server) {
+  const running = new Promise(resolve => server.stdout.once('data', resolve));
+  const stopped = once(server, 'exit').then(([code]) => { throw new Error('Preview server exited during startup: ' + code); });
+  await Promise.race([running, stopped]);
+}
+const screenshots = process.env.ENTHRONE_SCREENSHOTS;
+if (screenshots) await mkdir(screenshots, { recursive: true });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE || undefined, headless: true });
+const errors = [];
+const recorder = page => page.on('pageerror', error => errors.push(error.message));
+const title = text => ({ name: text, exact: true });
+const shown = locator => locator.waitFor({ state: 'visible', timeout: 12000 });
+const saved = async (page, name) => { if (screenshots) await page.screenshot({ path: screenshots + '/' + name + '.png', fullPage: true, animations: 'disabled' }); };
+const button = (page, label) => page.getByRole('button', title(label));
+const to = (page, space) => page.locator('[data-space="' + space + '"]');
+async function tapSpace(page, space, x, y) {
+  await to(page, space).scrollIntoViewIfNeeded();
+  const point = await to(page, space).evaluate((element, coord) => {
+    const matrix = element.ownerSVGElement.getScreenCTM();
+    return new DOMPoint(...coord).matrixTransform(matrix).toJSON();
+  }, [x, y]);
+  await page.touchscreen.tap(point.x, point.y);
+}
+const set = async (page, buttonLabel) => { await button(page, buttonLabel).click(); };
+const selectIdentity = async page => {
+  const dialog = page.getByRole('dialog', title('Choose your pawn'));
+  await shown(dialog);
+  const pawn = await dialog.locator('.identity-card strong').first().textContent();
+  await dialog.locator('.identity-card').first().click();
+  return pawn;
+};
+const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+const chooseMove = async page => {
+  await page.locator('.queue-tile[aria-disabled="false"]').first().click();
+  const destination = page.locator('.board-space').filter({ has: page.locator('.destination') }).first();
+  await shown(destination);
+  await destination.press('Enter');
+};
+try {
+  for (const width of [320, 375, 390, 430, 768, 1440]) {
+    const context = await browser.newContext({ viewport: { width, height: width <= 430 ? 812 : 1000 }, hasTouch: true, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    recorder(page);
+    const response = await page.goto(base);
+    assert.equal(response.status(), 200);
+    await shown(page.getByRole('heading', title('The royal court')));
+    assert.equal(await page.locator('.board-space').count(), 30);
+    assert.equal(await overflow(page), false, 'Home overflow at ' + width);
+    if (width === 1440) await saved(page, 'desktop');
+    await set(page, 'Start tutorial');
+    assert.equal(await overflow(page), false, 'Game overflow at ' + width);
+    assert.equal(await page.locator('.queue-tile').count(), 8);
+    assert.ok((await page.locator('.queue-tile').first().boundingBox()).height >= 44);
+    if (width <= 430) await tapSpace(page, 'l0', 399, 121);
+    else await to(page, 'l0').press('Enter');
+    await shown(page.locator('.selection-halo'));
+    assert.equal(await page.locator('.destination').count(), 3);
+    if (width === 375) await saved(page, 'mobile');
+    if (width <= 430) await tapSpace(page, 'nwGate', 453, 245);
+    else await to(page, 'nwGate').press('Enter');
+    await shown(button(page, 'Next lesson'));
+    assert.equal(await page.locator('[data-tile="Wizard"]').getAttribute('aria-label').then(label => label.startsWith('8. ')), true);
+    if (width === 375) {
+      await set(page, 'Next lesson');
+      await page.locator('[data-tile="Demon"]').click({ force: true });
+      await shown(page.getByText('This action tile is currently locked.', { exact: true }));
+      await tapSpace(page, 'innerNW', 449, 489);
+      await shown(page.locator('.target-ring'));
+      await tapSpace(page, 'innerN', 630, 427);
+      await shown(button(page, 'Next lesson'));
+      await set(page, 'Next lesson');
+      await tapSpace(page, 'innerNW', 449, 489);
+      assert.equal(await page.locator('.queue-tile.is-choice').count(), 2);
+      assert.equal(await page.locator('.destination').count(), 0, 'Choosing a pawn must preserve multiple tile options');
+      await page.locator('[data-tile="Priestess"]').click();
+      await shown(page.locator('.destination').first());
+      await tapSpace(page, 'innerN', 630, 427);
+      await set(page, 'Next lesson');
+      await tapSpace(page, 'innerNW', 449, 489);
+      await shown(page.locator('.destination.claim'));
+      await tapSpace(page, 'regalia', 630, 589);
+      await shown(button(page, 'Finish tutorial'));
+      await set(page, 'Finish tutorial');
+    }
+    await context.close();
+    console.log('Responsive tutorial interactions passed at ' + width + ' px.');
+  }
+
+  const localContext = await browser.newContext({ viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' });
+  const local = await localContext.newPage();
+  recorder(local);
+  await local.goto(base);
+  await local.getByRole('button', { name: /Local multiplayer/ }).click();
+  await set(local, 'I’m Player 1');
+  const firstPawn = await selectIdentity(local);
+  await set(local, 'I’m Player 2');
+  const secondPawn = await selectIdentity(local);
+  assert.notEqual(firstPawn, secondPawn);
+  await set(local, 'I’m Player 1');
+  await shown(local.getByRole('heading', title(firstPawn)));
+  await chooseMove(local);
+  await shown(local.getByRole('dialog', title('Pass to Player 2')));
+  assert.equal(await local.getByRole('heading', title(firstPawn)).count(), 0);
+  await set(local, 'Save and exit');
+  await local.getByRole('button', { name: /Local · Turn 2/ }).click();
+  await set(local, 'I’m Player 2');
+  await shown(local.getByRole('heading', title(secondPawn)));
+  await set(local, 'Conceal');
+  assert.equal(await local.getByRole('heading', title(secondPawn)).count(), 0);
+  await set(local, 'Reveal');
+  await set(local, 'Resign');
+  await set(local, 'Resign match');
+  await shown(button(local, 'Rematch'));
+  await localContext.close();
+  console.log('Pass-and-play privacy, save, resume and resignation passed.');
+
+  const solo = await browser.newPage({ viewport: { width: 430, height: 860 }, reducedMotion: 'reduce' });
+  recorder(solo);
+  await solo.goto(base);
+  await set(solo, 'Expert');
+  await set(solo, 'Play computer');
+  await selectIdentity(solo);
+  await shown(solo.getByText('Your turn', { exact: true }));
+  await chooseMove(solo);
+  await solo.waitForFunction(() => document.querySelector('.turn-number')?.textContent?.includes('3'));
+  await set(solo, 'History');
+  assert.equal(await solo.locator('.move-history li').count(), 2);
+  await set(solo, 'Close dialog');
+  await set(solo, 'Play menu');
+  await solo.getByRole('button', { name: /Watch the computer/ }).click();
+  await solo.waitForFunction(() => document.querySelector('.turn-number')?.textContent?.includes('2'));
+  await set(solo, 'Pause');
+  await shown(button(solo, 'Single turn'));
+  await set(solo, 'Single turn');
+  await solo.waitForFunction(() => document.querySelector('.turn-number')?.textContent?.includes('3'));
+  await solo.close();
+  console.log('Expert Worker, history, and computer-vs-computer single step passed.');
+
+  const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+  const [host, guest] = await Promise.all(contexts.map(context => context.newPage()));
+  recorder(host);
+  recorder(guest);
+  await Promise.all([host.goto(base), guest.goto(base)]);
+  await host.getByRole('button', { name: /Play online/ }).click();
+  await set(host, 'Create a room');
+  const hostPawn = await selectIdentity(host);
+  const code = await host.locator('.room-strip strong').innerText();
+  await guest.getByRole('button', { name: /Play online/ }).click();
+  await guest.getByLabel('Private room code').fill(code);
+  await set(guest, 'Join room');
+  const guestPawn = await selectIdentity(guest);
+  assert.notEqual(hostPawn, guestPawn);
+  await shown(host.getByText('Your turn', { exact: true }));
+  await chooseMove(host);
+  await shown(guest.getByText('Your turn', { exact: true }));
+  await guest.reload();
+  await guest.getByRole('button', { name: /Reconnect to room/ }).click();
+  await shown(guest.getByText('Your turn', { exact: true }));
+  await set(host, 'Resign');
+  await set(host, 'Resign match');
+  await shown(button(guest, 'Rematch'));
+  await Promise.all([set(host, 'Rematch'), set(guest, 'Rematch')]);
+  await Promise.all([shown(host.getByRole('dialog', title('Choose your pawn'))), shown(guest.getByRole('dialog', title('Choose your pawn')))]);
+  await Promise.all(contexts.map(context => context.close()));
+  console.log('Two browser sessions synchronized a private room, reconnected, and rematched.');
+
+  const pwaContext = await browser.newContext();
+  const pwa = await pwaContext.newPage();
+  recorder(pwa);
+  await pwa.goto(base);
+  await pwa.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 12000 });
+  const manifest = await pwa.request.get(new URL('manifest.webmanifest', base).href);
+  assert.equal(manifest.status(), 200);
+  assert.equal((await manifest.json()).display, 'standalone');
+  await pwaContext.setOffline(true);
+  try {
+    await pwa.reload();
+    await shown(button(pwa, 'Start tutorial'));
+  } catch (error) {
+    console.error('Offline page:', pwa.url(), (await pwa.locator('body').innerText()).slice(0, 400));
+    throw error;
+  }
+  await set(pwa, 'Start tutorial');
+  await shown(pwa.getByRole('heading', title('Guided tutorial')));
+  await set(pwa, 'Play menu');
+  await set(pwa, 'Play computer');
+  await selectIdentity(pwa);
+  await shown(pwa.getByText('Your turn', { exact: true }));
+  await pwaContext.close();
+  assert.deepEqual(errors, []);
+  console.log('Production subpath, offline PWA and browser error checks passed.');
+} finally {
+  await browser.close();
+  server?.kill();
+}
+
+
+
+
