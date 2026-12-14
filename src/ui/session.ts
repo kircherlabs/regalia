@@ -5,8 +5,8 @@ export type Mode = 'home' | 'solo' | 'local' | 'online' | 'observe' | 'tutorial'
 export type LocalMode = 'solo' | 'local' | 'observe';
 export type Save = { game: Game; level: Level };
 export type Saves = Partial<Record<LocalMode, Save>>;
-export type Settings = { theme: 'light' | 'dark'; sound: boolean; motion: boolean; randomFirst: boolean };
-export const defaultSettings: Settings = { theme: 'light', sound: false, motion: true, randomFirst: false };
+export type Settings = { theme: 'light' | 'dark'; sound: boolean; motion: boolean; randomFirst: boolean; monochrome: boolean };
+export const defaultSettings: Settings = { theme: 'light', sound: false, motion: true, randomFirst: false, monochrome: false };
 const saveKey = 'enthrone-saves-v1';
 const settingsKey = 'enthrone-settings-v1';
 
@@ -22,12 +22,16 @@ export function writeSaves(saves: Saves) {
 export function readSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey) || '{}');
-    return { theme: saved.theme === 'dark' ? 'dark' : 'light', motion: saved.motion !== false, sound: saved.sound === true, randomFirst: saved.randomFirst === true };
+    return {
+      theme: saved.theme === 'dark' ? 'dark' : 'light', motion: saved.motion !== false,
+      sound: saved.sound === true, randomFirst: saved.randomFirst === true, monochrome: saved.monochrome === true,
+    };
   } catch { return defaultSettings; }
 }
 export function applySettings(settings: Settings) {
   document.documentElement.dataset.theme = settings.theme;
   document.documentElement.dataset.motion = settings.motion ? 'on' : 'off';
+  document.documentElement.dataset.pawns = settings.monochrome ? 'mono' : 'color';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', settings.theme === 'dark' ? '#1b2029' : '#f4f1e8');
   try { localStorage.setItem(settingsKey, JSON.stringify(settings)); } catch { /* Disabled storage. */ }
 }

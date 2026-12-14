@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { LIONS } from '../src/game/board.ts';
+import { setup } from '../src/game/rules.ts';
 
 const managed = !process.env.ENTHRONE_TEST_URL;
 const port = process.env.ENTHRONE_TEST_PORT || '4177';
@@ -35,11 +37,18 @@ async function tapSpace(page, space, x, y) {
   await page.touchscreen.tap(point.x, point.y);
 }
 const set = async (page, buttonLabel) => { await button(page, buttonLabel).click(); };
+const picker = page => page.getByRole('region', title('Choose your pawn'));
 const selectIdentity = async page => {
-  const dialog = page.getByRole('dialog', title('Choose your pawn'));
-  await shown(dialog);
-  const pawn = await dialog.locator('.identity-card strong').first().textContent();
-  await dialog.locator('.identity-card').first().click();
+  const cards = picker(page);
+  await shown(cards);
+  await shown(page.locator('.game-board'));
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await cards.locator('.card-quarry .pawn-badge').count(), 9);
+  const pawn = await cards.locator('.identity-card strong').first().textContent();
+  await cards.locator('.identity-card').first().click();
+  await shown(page.locator('.board-token.selected[data-pawn="' + pawn + '"]'));
+  await shown(page.locator('.queue-tile.is-preview[data-tile="' + pawn + '"]'));
+  await set(page, 'Choose ' + pawn);
   return pawn;
 };
 const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -84,7 +93,9 @@ try {
       await set(page, 'Next lesson');
       await tapSpace(page, 'innerNW', 449, 489);
       assert.equal(await page.locator('.queue-tile.is-choice').count(), 2);
-      assert.equal(await page.locator('.destination').count(), 0, 'Choosing a pawn must preserve multiple tile options');
+      assert.equal(await page.locator('.destination.preview').count(), await page.locator('.destination').count());
+      assert.ok(await page.locator('.destination.preview').count() > 0, 'Show possible destinations before a tile is chosen');
+      assert.equal(await page.locator('.queue-tile[aria-pressed="true"]').count(), 0, 'Choosing a pawn must preserve multiple tile options');
       await page.locator('[data-tile="Priestess"]').click();
       await shown(page.locator('.destination').first());
       await tapSpace(page, 'innerN', 630, 427);
@@ -98,6 +109,49 @@ try {
     await context.close();
     console.log('Responsive tutorial interactions passed at ' + width + ' px.');
   }
+
+  const priestessGame = setup();
+  const order = ['Archer', 'Jester', 'Priestess', 'King', 'Demon', 'Knight', 'Wizard', 'Assassin'];
+  const captured = ['Jester', 'King', 'Knight'];
+  priestessGame.board = {
+    ...priestessGame.board, phase: 'playing', number: 11,
+    positions: { Archer: 'l5', Jester: null, Priestess: 'north', King: null, Demon: 'nwGate', Knight: null, Wizard: 'eCourt', Assassin: 'eGate' },
+    queue: order.map(id => ({ id, neutral: captured.includes(id) })), closed: LIONS.filter(space => space !== 'l5'), captured,
+  };
+  priestessGame.seats = [{ hand: ['Assassin', 'King', 'Knight'], chosen: 'Assassin' }, { hand: ['Wizard', 'Archer', 'Demon'], chosen: 'Wizard' }];
+  const choiceContext = await browser.newContext({ viewport: { width: 1440, height: 930 }, reducedMotion: 'no-preference' });
+  const choicePage = await choiceContext.newPage();
+  recorder(choicePage);
+  await choicePage.goto(base);
+  await choicePage.evaluate(save => localStorage.setItem('enthrone-saves-v1', JSON.stringify(save)), { solo: { game: priestessGame, level: 'Medium' } });
+  await choicePage.reload();
+  await set(choicePage, 'Computer · Turn 11');
+  assert.equal(await choicePage.locator('.board-token').evaluateAll(nodes => new Set(nodes.map(node => getComputedStyle(node.querySelector('.token-disc')).fill)).size), 5);
+  assert.deepEqual(await choicePage.locator('.tile-index').allTextContents(), ['1','2','3','4','5','6','7','8']);
+  assert.deepEqual(await choicePage.locator('[data-tile="Jester"] .capability').allTextContents(), ['Capture', 'Regalia']);
+  assert.equal(await choicePage.locator('[data-tile="Jester"] .pawn-badge').getAttribute('data-pawn'), 'Priestess');
+  await to(choicePage, 'north').press('Enter');
+  assert.deepEqual(await choicePage.locator('.queue-tile.is-choice').evaluateAll(nodes => nodes.map(node => node.dataset.tile)), ['Jester', 'Priestess']);
+  assert.deepEqual(await choicePage.locator('.board-space:has(.destination.preview)').evaluateAll(nodes => nodes.map(node => node.dataset.space).sort()), ['neGate', 'northBridge', 'nwGate']);
+  assert.equal(await choicePage.locator('.selection-halo, .destination').evaluateAll(nodes => nodes.reduce((sum, node) => sum + node.getAnimations({ subtree: true }).length, 0)), 0);
+  assert.equal(await choicePage.locator('[data-tile="Jester"]').evaluate(node => getComputedStyle(node, '::after').animationName), 'tile-glow');
+  await saved(choicePage, 'action-choice');
+  await to(choicePage, 'nwGate').press('Enter');
+  assert.deepEqual(await choicePage.locator('.queue-tile.is-choice').evaluateAll(nodes => nodes.map(node => node.dataset.tile)), ['Jester']);
+  assert.equal(await choicePage.locator('.turn-number').textContent(), 'TURN 11');
+  await choicePage.locator('[data-tile="Jester"]').click();
+  await shown(choicePage.locator('.destination.capture:not(.preview)'));
+  assert.equal(await choicePage.locator('.turn-number').textContent(), 'TURN 11');
+  const legalStyle = await choicePage.locator('.destination.capture polygon').evaluate(node => getComputedStyle(node).stroke);
+  await set(choicePage, 'Settings');
+  await choicePage.getByRole('checkbox', title('Monochrome pawns')).check();
+  await set(choicePage, 'Close dialog');
+  assert.equal(await choicePage.locator('.board-token').evaluateAll(nodes => new Set(nodes.map(node => getComputedStyle(node.querySelector('.token-disc')).fill)).size), 1);
+  assert.equal(await choicePage.locator('.destination.capture polygon').evaluate(node => getComputedStyle(node).stroke), legalStyle);
+  await choicePage.reload();
+  assert.equal(await choicePage.locator('html').getAttribute('data-pawns'), 'mono');
+  await choiceContext.close();
+  console.log('Priestess tile-choice regression, static highlights and monochrome preference passed.');
 
   const localContext = await browser.newContext({ viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' });
   const local = await localContext.newPage();
@@ -132,6 +186,9 @@ try {
   await solo.goto(base);
   await set(solo, 'Expert');
   await set(solo, 'Play computer');
+  await shown(picker(solo));
+  await solo.locator('.identity-card').first().click();
+  await saved(solo, 'identity-choice');
   await selectIdentity(solo);
   await shown(solo.getByText('Your turn', { exact: true }));
   await chooseMove(solo);
@@ -173,7 +230,7 @@ try {
   await set(host, 'Resign match');
   await shown(button(guest, 'Rematch'));
   await Promise.all([set(host, 'Rematch'), set(guest, 'Rematch')]);
-  await Promise.all([shown(host.getByRole('dialog', title('Choose your pawn'))), shown(guest.getByRole('dialog', title('Choose your pawn')))]);
+  await Promise.all([shown(picker(host)), shown(picker(guest))]);
   await Promise.all(contexts.map(context => context.close()));
   console.log('Two browser sessions synchronized a private room, reconnected, and rematched.');
 

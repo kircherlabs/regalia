@@ -36,6 +36,8 @@ export default function App() {
   const board = match.board ?? homeCourt;
   const [selected, setSelected] = useState<Pawn | null>(null);
   const [tile, setTile] = useState<Pawn | null>(null);
+  const [intent, setIntent] = useState<Space | null>(null);
+  const [identityPreview, setIdentityPreview] = useState<Pawn | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; space?: Space; tick: number } | null>(null);
   const [hidden, setHidden] = useState(false);
   const [room, setRoom] = useState(() => roomInput(new URLSearchParams(location.search).get('room') ?? ''));
@@ -46,15 +48,19 @@ export default function App() {
   const allowed = useMemo(() => isTurn ? legal(board, privateView?.chosen ?? null) : [], [board, privateView?.chosen, isTurn]);
   const playable = useMemo(() => new Set(allowed.map(move => move.pawn)), [allowed]);
   const usable = useMemo(() => new Set(allowed.map(move => move.tile)), [allowed]);
-  const choices = useMemo(() => new Set(allowed.filter(move => move.pawn === selected).map(move => move.tile)), [allowed, selected]);
-  const marked = tile ? allowed.filter(move => move.tile === tile) : [];
+  const pawnMoves = allowed.filter(move => move.pawn === selected);
+  const awaitingTile = !!selected && !tile && pawnMoves.length > 0;
+  const choices = new Set(awaitingTile ? pawnMoves.filter(move => !intent || move.to === intent).map(move => move.tile) : []);
+  const marked = tile ? pawnMoves.filter(move => move.tile === tile) : pawnMoves;
   const choosing = mode !== 'home' && mode !== 'observe' && handoff === null && board.phase === 'choosing' && privateView && !privateView.chosen ? privateView : null;
   const canInteract = mode !== 'home' && mode !== 'observe' && !choosing && handoff === null && !match.lessonDone && !board.result;
   const last = board.history.at(-1);
   const finished = board.result && mode !== 'tutorial';
   const playing = mode !== 'home';
 
-  useEffect(() => { setSelected(null); setTile(null); setFeedback(null); }, [mode, board.number, board.phase, handoff, match.snapshot?.round, match.lesson]);
+  useEffect(() => {
+    setSelected(null); setTile(null); setIntent(null); setIdentityPreview(null); setFeedback(null);
+  }, [mode, board.number, board.phase, handoff, match.snapshot?.round, match.lesson]);
   useEffect(() => { setHidden(false); }, [mode, handoff, match.snapshot?.round]);
   useEffect(() => {
     if (!feedback) return;
@@ -62,10 +68,10 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [feedback]);
   useEffect(() => {
-    if (selected && !playable.has(selected)) { setSelected(null); setTile(null); }
+    if (selected && !playable.has(selected)) { setSelected(null); setTile(null); setIntent(null); }
   }, [playable, selected]);
 
-  function clear() { setSelected(null); setTile(null); setFeedback(null); }
+  function clear() { setSelected(null); setTile(null); setIntent(null); setFeedback(null); }
   function inform(text: string, space?: Space) { setFeedback({ text, space, tick: Date.now() }); }
   function onPawn(pawn: Pawn, space: Space) {
     if (pawn === selected) { clear(); return; }
@@ -77,6 +83,7 @@ export default function App() {
     }
     setFeedback(null);
     setSelected(pawn);
+    setIntent(null);
     setTile(options.length === 1 ? options[0] : null);
   }
   function onTile(id: Pawn) {
@@ -89,6 +96,7 @@ export default function App() {
     if (id === tile) { clear(); return; }
     setFeedback(null);
     setSelected(pawn);
+    setIntent(null);
     setTile(id);
   }
   function onSpace(to: Space) {
@@ -96,15 +104,21 @@ export default function App() {
     const chosen = privateView?.chosen;
     if (!chosen) return;
     const pawn = occupants(board)[to];
-    const move = marked.find(candidate => candidate.to === to);
+    const move = tile && marked.find(candidate => candidate.to === to);
     if (move) { clear(); match.makeMove(move); return; }
     if (pawn && pawn === selected) { clear(); return; }
+    if (pawnMoves.some(candidate => candidate.to === to)) {
+      setFeedback(null);
+      setTile(null);
+      setIntent(intent === to ? null : to);
+      return;
+    }
     if (selected && tile) {
       const origin = board.positions[selected];
       if (!pawn || (origin && adjacent(origin).includes(to))) { inform(explain(board, chosen, selected, to, tile), to); return; }
     }
     if (pawn) { onPawn(pawn, to); return; }
-    if (selected) inform('Choose an available action tile first.', to);
+    if (selected && pawnMoves[0]) inform(explain(board, chosen, selected, to, pawnMoves[0].tile), to);
     else if (board.closed.includes(to)) inform('This starting space is permanently closed.', to);
     else if (to === REGALIA) inform('Select your Chosen Pawn to see whether it can claim the Regalia.', to);
     else inform('Select a pawn or action tile first.', to);
@@ -125,7 +139,7 @@ export default function App() {
 
   let guidance = 'Select a pawn or action tile.';
   if (!playing) guidance = 'A two-player game of strategy and deduction.';
-  else if (choosing) guidance = 'Choose your secret identity.';
+  else if (choosing) guidance = 'Review the starting board and action queue before you choose.';
   else if (handoff !== null) guidance = 'Hand over the device when you are ready.';
   else if (finished) guidance = reasons[board.result!.reason];
   else if (match.lessonDone) guidance = match.lessonPass ? 'Lesson complete.' : 'Try the lesson again to complete its goal.';
@@ -136,7 +150,7 @@ export default function App() {
   else if (mode === 'observe') guidance = match.paused ? 'Simulation paused.' : 'The computer is thinking.';
   else if (board.phase === 'choosing') guidance = 'Waiting for the other player to choose an identity.';
   else if (!isTurn) guidance = mode === 'solo' ? 'Opponent is thinking.' : "Wait for your opponent's turn.";
-  else if (selected && !tile) guidance = 'Choose an available action tile.';
+  else if (awaitingTile) guidance = intent ? 'Choose a glowing tile for this destination.' : 'Choose a glowing action tile for the ' + selected + '.';
   else if (marked.some(move => move.to === REGALIA)) guidance = 'You can claim the Regalia.';
   else if (marked.length && marked.every(move => move.capture)) guidance = 'Choose a highlighted pawn to capture.';
   else if (marked.length) guidance = 'Select a highlighted destination.';
@@ -159,7 +173,7 @@ export default function App() {
     </header>
     <main className="page">
       <section className="page-heading">
-        <div><span className="kicker"><span className="small-diamond"/>{playing ? 'THE ROYAL COURT' : 'SMIRK & DAGGER GAMES'}</span><h1>{labels[mode]}</h1>
+        <div>{playing && <span className="kicker"><span className="small-diamond"/>THE ROYAL COURT</span>}<h1>{labels[mode]}</h1>
           {!playing && <p>Eight pawns. Two hidden identities. One throne.</p>}
           {mode === 'tutorial' && <p>{lessons[match.lesson].title} · {match.lesson + 1} of {lessons.length}</p>}
         </div>
@@ -175,13 +189,13 @@ export default function App() {
           {mode === 'online' && match.connection && <div className="room-strip"><span>Room <strong>{match.connection.code}</strong></span><button onClick={() => void copyRoom(false)}>Copy code</button><button onClick={() => void copyRoom(true)}>{copied ? 'Copied' : 'Copy link'}</button></div>}
           {mode === 'tutorial' && <div className="tutorial-strip"><Icon name="book" size={17}/><span>{lessons[match.lesson].hint}</span></div>}
           <div className="board-case">
-            <Board board={board} selected={selected} playable={isTurn ? playable : undefined} marked={marked}
+            <Board board={board} selected={choosing ? identityPreview : selected} playable={isTurn ? playable : undefined} marked={marked}
+              preview={awaitingTile} intent={intent}
               invalid={feedback?.space} onSpace={canInteract ? onSpace : undefined} onClear={canInteract ? clear : undefined}/>
           </div>
-          <footer className="table-footer">
-            <div className="board-legend"><span><i className="swatch lion-swatch"/>Lion space</span><span><i className="swatch florette-swatch"/>Florette</span><span><i className="swatch gold-swatch"/>Regalia</span></div>
-            {playing && <button className="text-button" onClick={() => open('history')}><Icon name="time" size={16}/>History</button>}
-          </footer>
+          {playing && !choosing && <footer className="table-footer">
+            <button className="text-button" onClick={() => open('history')}><Icon name="time" size={16}/>History</button>
+          </footer>}
         </section>
         <aside className="side-panel" aria-label="Match controls">
           {!playing ? <Start level={match.level} onLevel={match.setLevel} start={match.start} resume={match.resume} saves={match.saves}
@@ -191,12 +205,15 @@ export default function App() {
               <div><h2>{outcome}</h2><p>{reasons[board.result!.reason]}{board.result!.revealed && ' · ' + board.result!.revealed}</p></div>
               <button className="primary" onClick={match.rematch} disabled={pending || (mode === 'online' && !!match.snapshot?.rematch[match.match?.seat ?? 0])}>{mode === 'online' && match.snapshot?.rematch[match.match?.seat ?? 0] ? 'Waiting for rematch' : 'Rematch'}</button>
             </section>}
-            <Queue board={board} active={isTurn ? usable : undefined} choices={choices} selected={tile} onTile={canInteract ? onTile : undefined}/>
+            {choosing && <IdentityCards hand={choosing.hand} board={board} preview={identityPreview} pending={pending}
+              onPreview={setIdentityPreview} onChoose={match.selectIdentity}/>}
+            <Queue board={board} active={isTurn ? usable : undefined} choices={choices} selected={tile}
+              previewPawn={choosing ? identityPreview : null} onTile={canInteract ? onTile : undefined}/>
             {privateView?.chosen && <Dossier own={privateView} board={board} hidden={hidden} onToggle={() => setHidden(value => !value)}/>}
             {mode === 'tutorial' && match.lessonDone && <section className="card lesson-result"><h2>{match.lessonPass ? 'Well played' : 'Practice again'}</h2>
               <button className="primary" onClick={() => match.lessonPass && match.lesson === lessons.length - 1 ? match.home() : match.tutorial(match.lesson + (match.lessonPass ? 1 : 0))}>{!match.lessonPass ? 'Retry lesson' : match.lesson === lessons.length - 1 ? 'Finish tutorial' : 'Next lesson'}</button>
             </section>}
-            {!finished && mode !== 'tutorial' && <div className="game-controls">
+            {!finished && !choosing && mode !== 'tutorial' && <div className="game-controls">
               {mode === 'observe' && <><button className="secondary-button" onClick={match.togglePause}>{match.paused ? 'Resume' : 'Pause'}</button>
                 {match.paused && <button className="secondary-button" onClick={match.stepOnce}>Single turn</button>}</>}
               {mode !== 'online' && <button className="secondary-button" onClick={() => open('restart')}>Restart</button>}
@@ -206,13 +223,14 @@ export default function App() {
           </>}
         </aside>
       </div>
-      <footer className="page-footer"><span>ENTHRONE</span><span>Designed by Sawyer West · Smirk &amp; Dagger Games</span></footer>
+      <footer className="page-footer"><span>ENTHRONE</span><span>Designed by Sawyer West</span></footer>
     </main>
     {dialog === 'rules' && <Modal title="How to play" close={() => open(null)}><Rules start={() => match.tutorial()}/></Modal>}
     {dialog === 'history' && <Modal title="Move history" close={() => open(null)}><History board={board}/></Modal>}
     {dialog === 'settings' && <Modal title="Settings" close={() => open(null)}>
       <div className="settings-list">
         <label>Appearance<select value={settings.theme} onChange={event => match.setSettings({ ...settings, theme: event.target.value as 'light' | 'dark' })}><option value="light">Ivory</option><option value="dark">Midnight</option></select></label>
+        <label>Monochrome pawns<input type="checkbox" checked={settings.monochrome} onChange={event => match.setSettings({ ...settings, monochrome: event.target.checked })}/></label>
         <label>Sound effects<input type="checkbox" checked={settings.sound} onChange={event => match.setSettings({ ...settings, sound: event.target.checked })}/></label>
         <label>Random first player in new offline matches<input type="checkbox" checked={settings.randomFirst} onChange={event => match.setSettings({ ...settings, randomFirst: event.target.checked })}/></label>
         <label>Animations<input type="checkbox" checked={settings.motion} onChange={event => match.setSettings({ ...settings, motion: event.target.checked })}/></label>
@@ -241,12 +259,6 @@ export default function App() {
       <p className="secondary">Hand over the device before revealing the next player’s private information.</p>
       <div className="dialog-actions"><button className="primary" onClick={match.confirmHandoff}><Icon name="lock"/>I’m Player {handoff + 1}</button>
         <button className="secondary-button" onClick={match.home}>Save and exit</button></div>
-    </Modal>}
-    {dialog === null && choosing && <Modal title="Choose your pawn">
-      <p className="secondary">Only you can see these identities. Select one to become your Chosen Pawn.</p>
-      <IdentityCards hand={choosing.hand} onChoose={match.selectIdentity}/>
-      {notice && <p role="alert" className="feedback">{notice}</p>}
-      <button className="text-button identity-exit" onClick={match.home}>{mode === 'online' ? 'Back to play menu' : 'Save and exit'}</button>
     </Modal>}
   </>;
 }

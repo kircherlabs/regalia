@@ -19,6 +19,12 @@ export function PawnIcon({ pawn, size = 24 }: { pawn: Pawn; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><Glyph pawn={pawn}/></svg>;
 }
 
+export function PawnBadge({ pawn, size, className = '', label }: { pawn: Pawn; size?: number; className?: string; label?: string }) {
+  return <span className={'pawn-badge ' + className} data-pawn={pawn} role={label ? 'img' : undefined} aria-label={label}>
+    <PawnIcon pawn={pawn} size={size}/>
+  </span>;
+}
+
 const ui = {
   crest: <><path d="M12 2l8 4v6c0 4-3 7-8 10-5-3-8-6-8-10V6z"/><path d="M7.5 9.5l2.4 2 2.1-3 2.1 3 2.4-2-1 5h-7z"/></>,
   crown: <><path d="M4 7l4.5 4L12 5l3.5 6L20 7l-2 10H6zM6 20h12"/></>,
