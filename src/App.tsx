@@ -245,7 +245,7 @@ export default function App() {
     {dialog === 'settings' && <Modal title="Settings" close={() => open(null)}>
       <div className="settings-list">
         <label>Appearance<select value={settings.theme} onChange={event => match.setSettings({ ...settings, theme: event.target.value as 'light' | 'dark' })}><option value="dark">Midnight</option><option value="light">Ivory</option></select></label>
-        <label>Move highlights<select value={settings.highlights} onChange={event => match.setSettings({ ...settings, highlights: event.target.value === 'fill' ? 'fill' : 'outline' })}><option value="outline">Outline</option><option value="fill">Fill</option></select></label>
+        <label>Move highlights<select value={settings.highlights} onChange={event => match.setSettings({ ...settings, highlights: event.target.value === 'outline' ? 'outline' : 'fill' })}><option value="fill">Fill</option><option value="outline">Outline</option></select></label>
         <label>Monochrome pawns<input type="checkbox" checked={settings.monochrome} onChange={event => match.setSettings({ ...settings, monochrome: event.target.checked })}/></label>
         <label>Red–green colorblind mode<input type="checkbox" checked={settings.colorblind} onChange={event => match.setSettings({ ...settings, colorblind: event.target.checked })}/></label>
         <label>Sound effects<input type="checkbox" checked={settings.sound} onChange={event => { if (event.target.checked) armAudio(); match.setSettings({ ...settings, sound: event.target.checked }); }}/></label>

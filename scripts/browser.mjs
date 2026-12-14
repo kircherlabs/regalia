@@ -72,6 +72,7 @@ try {
     await shown(page.getByRole('heading', title('Regalia')));
     assert.equal(await page.locator('.game-board > circle').count(), 0, 'The outside board rim has no decorative ring');
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    assert.equal(await page.locator('html').getAttribute('data-highlights'), 'fill');
     assert.equal(await page.locator('.board-space').count(), 30);
     assert.equal(await overflow(page), false, 'Home overflow at ' + width);
     if (width === 1440) await saved(page, 'desktop');
@@ -129,9 +130,17 @@ try {
   const choicePage = await choiceContext.newPage();
   recorder(choicePage);
   await choicePage.goto(base);
-  await choicePage.evaluate(save => localStorage.setItem('regalia-saves-v1', JSON.stringify(save)), { solo: { game: priestessGame, level: 'Medium' } });
+  await choicePage.evaluate(save => {
+    localStorage.setItem('regalia-saves-v1', JSON.stringify(save));
+    localStorage.setItem('regalia-settings-v1', JSON.stringify({ appearanceVersion: 2, theme: 'dark', highlights: 'outline' }));
+  }, { solo: { game: priestessGame, level: 'Medium' } });
+  await choicePage.reload();
+  await set(choicePage, 'Settings');
+  assert.equal(await choicePage.getByLabel('Move highlights').inputValue(), 'fill');
+  await choicePage.getByLabel('Move highlights').selectOption('outline');
   await choicePage.reload();
   await set(choicePage, 'Computer · Turn 11');
+  assert.equal(await choicePage.locator('html').getAttribute('data-highlights'), 'outline');
   assert.equal(await choicePage.locator('.board-token').evaluateAll(nodes => new Set(nodes.map(node => getComputedStyle(node.querySelector('.token-disc')).fill)).size), 5);
   assert.deepEqual(await choicePage.locator('.tile-index').allTextContents(), ['1','2','3','4','5','6','7','8']);
   assert.deepEqual(await choicePage.locator('[data-tile="Jester"] .capability').allTextContents(), ['Capture', 'Regalia']);
