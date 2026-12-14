@@ -6,11 +6,11 @@ import { chromium } from 'playwright-core';
 import { LIONS } from '../src/game/board.ts';
 import { setup } from '../src/game/rules.ts';
 
-const managed = !process.env.ENTHRONE_TEST_URL;
-const port = process.env.ENTHRONE_TEST_PORT || '4177';
-const base = process.env.ENTHRONE_TEST_URL || 'http://127.0.0.1:' + port + '/enthrone/';
+const managed = !process.env.REGALIA_TEST_URL;
+const port = process.env.REGALIA_TEST_PORT || '4177';
+const base = process.env.REGALIA_TEST_URL || 'http://127.0.0.1:' + port + '/regalia/';
 const server = managed ? spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'scripts/play.ts'], {
-  env: { ...process.env, PORT: port, PREVIEW_PREFIX: '/enthrone', DATABASE_PATH: ':memory:' },
+  env: { ...process.env, PORT: port, PREVIEW_PREFIX: '/regalia', DATABASE_PATH: ':memory:' },
   stdio: ['ignore', 'pipe', 'inherit'],
 }) : null;
 if (server) {
@@ -18,7 +18,7 @@ if (server) {
   const stopped = once(server, 'exit').then(([code]) => { throw new Error('Preview server exited during startup: ' + code); });
   await Promise.race([running, stopped]);
 }
-const screenshots = process.env.ENTHRONE_SCREENSHOTS;
+const screenshots = process.env.REGALIA_SCREENSHOTS;
 if (screenshots) await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE || undefined, headless: true });
 const errors = [];
@@ -65,7 +65,8 @@ try {
     recorder(page);
     const response = await page.goto(base);
     assert.equal(response.status(), 200);
-    await shown(page.getByRole('heading', title('The royal court')));
+    await shown(page.getByRole('heading', title('Regalia')));
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     assert.equal(await page.locator('.board-space').count(), 30);
     assert.equal(await overflow(page), false, 'Home overflow at ' + width);
     if (width === 1440) await saved(page, 'desktop');
@@ -123,7 +124,7 @@ try {
   const choicePage = await choiceContext.newPage();
   recorder(choicePage);
   await choicePage.goto(base);
-  await choicePage.evaluate(save => localStorage.setItem('enthrone-saves-v1', JSON.stringify(save)), { solo: { game: priestessGame, level: 'Medium' } });
+  await choicePage.evaluate(save => localStorage.setItem('regalia-saves-v1', JSON.stringify(save)), { solo: { game: priestessGame, level: 'Medium' } });
   await choicePage.reload();
   await set(choicePage, 'Computer · Turn 11');
   assert.equal(await choicePage.locator('.board-token').evaluateAll(nodes => new Set(nodes.map(node => getComputedStyle(node.querySelector('.token-disc')).fill)).size), 5);
@@ -143,13 +144,27 @@ try {
   await shown(choicePage.locator('.destination.capture:not(.preview)'));
   assert.equal(await choicePage.locator('.turn-number').textContent(), 'TURN 11');
   const legalStyle = await choicePage.locator('.destination.capture polygon').evaluate(node => getComputedStyle(node).stroke);
+  await set(choicePage, 'Show Quarry');
+  assert.equal(await choicePage.locator('.identity-ring.chosen').count(), 1);
+  assert.equal(await choicePage.locator('.identity-ring.quarry').count(), 1, 'Only surviving Quarry get markers');
+  const quarryStyle = await choicePage.locator('.identity-ring.quarry').evaluate(node => getComputedStyle(node).stroke);
   await set(choicePage, 'Settings');
+  await choicePage.getByRole('checkbox', title('Red–green colorblind mode')).check();
+  await choicePage.getByLabel('Appearance').selectOption('light');
   await choicePage.getByRole('checkbox', title('Monochrome pawns')).check();
   await set(choicePage, 'Close dialog');
   assert.equal(await choicePage.locator('.board-token').evaluateAll(nodes => new Set(nodes.map(node => getComputedStyle(node.querySelector('.token-disc')).fill)).size), 1);
-  assert.equal(await choicePage.locator('.destination.capture polygon').evaluate(node => getComputedStyle(node).stroke), legalStyle);
+  assert.notEqual(await choicePage.locator('.destination.capture polygon').evaluate(node => getComputedStyle(node).stroke), legalStyle);
+  assert.notEqual(await choicePage.locator('.identity-ring.quarry').evaluate(node => getComputedStyle(node).stroke), quarryStyle);
+  assert.notEqual(await choicePage.locator('.identity-ring.quarry').evaluate(node => getComputedStyle(node).strokeDasharray), 'none');
+  await set(choicePage, 'Conceal');
+  assert.equal(await choicePage.locator('.identity-ring').count(), 0);
+  await set(choicePage, 'Reveal');
+  assert.equal(await choicePage.locator('.identity-ring').count(), 0);
   await choicePage.reload();
   assert.equal(await choicePage.locator('html').getAttribute('data-pawns'), 'mono');
+  assert.equal(await choicePage.locator('html').getAttribute('data-theme'), 'light');
+  assert.equal(await choicePage.locator('html').getAttribute('data-colorblind'), 'on');
   await choiceContext.close();
   console.log('Priestess tile-choice regression, static highlights and monochrome preference passed.');
 
@@ -157,6 +172,11 @@ try {
   const local = await localContext.newPage();
   recorder(local);
   await local.goto(base);
+  await set(local, 'Start tutorial');
+  await to(local, 'l0').press('Enter');
+  await to(local, 'nwGate').press('Enter');
+  await shown(button(local, 'Next lesson'));
+  await set(local, 'Exit tutorial');
   await local.getByRole('button', { name: /Local multiplayer/ }).click();
   await set(local, 'I’m Player 1');
   const firstPawn = await selectIdentity(local);
@@ -165,8 +185,11 @@ try {
   assert.notEqual(firstPawn, secondPawn);
   await set(local, 'I’m Player 1');
   await shown(local.getByRole('heading', title(firstPawn)));
+  await set(local, 'Show Quarry');
+  assert.equal(await local.locator('.identity-ring').count(), 4);
   await chooseMove(local);
   await shown(local.getByRole('dialog', title('Pass to Player 2')));
+  assert.equal(await local.locator('.identity-ring').count(), 0);
   assert.equal(await local.getByRole('heading', title(firstPawn)).count(), 0);
   await set(local, 'Save and exit');
   await local.getByRole('button', { name: /Local · Turn 2/ }).click();
@@ -179,7 +202,7 @@ try {
   await set(local, 'Resign match');
   await shown(button(local, 'Rematch'));
   await localContext.close();
-  console.log('Pass-and-play privacy, save, resume and resignation passed.');
+  console.log('Tutorial exit into a playable match, pass-and-play privacy, save, resume and resignation passed.');
 
   const solo = await browser.newPage({ viewport: { width: 430, height: 860 }, reducedMotion: 'reduce' });
   recorder(solo);
@@ -221,6 +244,9 @@ try {
   const guestPawn = await selectIdentity(guest);
   assert.notEqual(hostPawn, guestPawn);
   await shown(host.getByText('Your turn', { exact: true }));
+  await set(host, 'Show Quarry');
+  assert.equal(await host.locator('.identity-ring.chosen').count(), 1);
+  assert.equal(await guest.locator('.identity-ring').count(), 0);
   await chooseMove(host);
   await shown(guest.getByText('Your turn', { exact: true }));
   await guest.reload();
@@ -263,6 +289,7 @@ try {
   await browser.close();
   server?.kill();
 }
+
 
 
 

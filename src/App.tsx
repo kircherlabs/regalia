@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { adjacent, REGALIA } from './game/board.ts';
 import type { Space } from './game/board.ts';
-import { explain, legal, occupants, permissions, resolves, setup } from './game/rules.ts';
+import { explain, legal, occupants, permissions, QUARRY, resolves, setup } from './game/rules.ts';
 import type { Pawn, Reason } from './game/rules.ts';
 import { Board } from './ui/Board.tsx';
 import { Icon } from './ui/icons.tsx';
@@ -10,8 +10,9 @@ import { Queue } from './ui/Queue.tsx';
 import { Start } from './ui/Start.tsx';
 import { lessons } from './ui/tutorial.ts';
 import { useMatch } from './ui/useMatch.ts';
+import { armAudio } from './ui/session.ts';
 
-const labels = { home: 'The royal court', solo: 'Play computer', local: 'Local match', online: 'Online match', observe: 'Computer match', tutorial: 'Guided tutorial' };
+const labels = { home: 'Regalia', solo: 'Play computer', local: 'Local match', online: 'Online match', observe: 'Computer match', tutorial: 'Guided tutorial' };
 const reasons: Record<Reason, string> = {
   regalia: 'The Regalia has been claimed.',
   identity: 'A Chosen Pawn was captured.',
@@ -40,6 +41,7 @@ export default function App() {
   const [identityPreview, setIdentityPreview] = useState<Pawn | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; space?: Space; tick: number } | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [showQuarry, setShowQuarry] = useState(false);
   const [room, setRoom] = useState(() => roomInput(new URLSearchParams(location.search).get('room') ?? ''));
   const [experienced, setExperienced] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -57,11 +59,13 @@ export default function App() {
   const last = board.history.at(-1);
   const finished = board.result && mode !== 'tutorial';
   const playing = mode !== 'home';
+  const tracked = showQuarry && !hidden && privateView?.chosen
+    ? { chosen: privateView.chosen, quarry: QUARRY[privateView.chosen] } : undefined;
 
   useEffect(() => {
     setSelected(null); setTile(null); setIntent(null); setIdentityPreview(null); setFeedback(null);
   }, [mode, board.number, board.phase, handoff, match.snapshot?.round, match.lesson]);
-  useEffect(() => { setHidden(false); }, [mode, handoff, match.snapshot?.round]);
+  useEffect(() => { setHidden(false); setShowQuarry(false); }, [mode, handoff, match.snapshot?.round, privateView?.chosen]);
   useEffect(() => {
     if (!feedback) return;
     const timer = window.setTimeout(() => setFeedback(null), 3200);
@@ -125,6 +129,14 @@ export default function App() {
   }
 
   function open(which: typeof dialog) { setNotice(''); setDialog(which); }
+  function toggleConceal() {
+    setShowQuarry(false);
+    setHidden(value => !value);
+  }
+  function nextLesson() {
+    if (match.lessonPass && match.lesson === lessons.length - 1) match.home();
+    else match.tutorial(match.lesson + (match.lessonPass ? 1 : 0));
+  }
   async function copyRoom(link: boolean) {
     const code = match.connection?.code;
     if (!code) return;
@@ -163,7 +175,7 @@ export default function App() {
   return <>
     <header className="site-header">
       <div className="header-wrap">
-        <button className="brand" onClick={match.home} aria-label="Enthrone home"><span><Icon name="crest" size={27}/></span><strong>ENTHRONE</strong></button>
+        <button className="brand" onClick={match.home} aria-label="Regalia home"><span><Icon name="crown" size={24}/></span><strong>REGALIA</strong></button>
         <nav aria-label="Main navigation">
           {playing && <button aria-label="Play menu" onClick={match.home}><span className="desktop-label">Play menu</span><span className="mobile-label">Menu</span></button>}
           <button aria-label="How to play" onClick={() => open('rules')}><Icon name="book" size={18}/><span className="rule-label">How to play</span><span className="compact-label">Rules</span></button>
@@ -173,8 +185,8 @@ export default function App() {
     </header>
     <main className="page">
       <section className="page-heading">
-        <div>{playing && <span className="kicker"><span className="small-diamond"/>THE ROYAL COURT</span>}<h1>{labels[mode]}</h1>
-          {!playing && <p>Eight pawns. Two hidden identities. One throne.</p>}
+        <div>{playing && <span className="kicker"><span className="small-diamond"/>THE ROYAL COURT</span>}<h1 className={playing ? undefined : 'home-wordmark'}>{labels[mode]}</h1>
+          {!playing && <p>Influence · Intrigue · Power</p>}
           {mode === 'tutorial' && <p>{lessons[match.lesson].title} · {match.lesson + 1} of {lessons.length}</p>}
         </div>
         <div className="heading-aside">{playing ? <span className="match-chip"><Icon name={mode === 'online' ? 'online' : 'crest'} size={16}/>{mode === 'solo' || mode === 'observe' ? match.level : mode === 'online' ? 'Private room' : mode === 'local' ? 'Pass & play' : 'Practice'}</span>
@@ -190,10 +202,14 @@ export default function App() {
           {mode === 'tutorial' && <div className="tutorial-strip"><Icon name="book" size={17}/><span>{lessons[match.lesson].hint}</span></div>}
           <div className="board-case">
             <Board board={board} selected={choosing ? identityPreview : selected} playable={isTurn ? playable : undefined} marked={marked}
-              preview={awaitingTile} intent={intent}
+              preview={awaitingTile} intent={intent} tracking={tracked}
               invalid={feedback?.space} onSpace={canInteract ? onSpace : undefined} onClear={canInteract ? clear : undefined}/>
           </div>
           {playing && !choosing && <footer className="table-footer">
+            {mode === 'tutorial' && <div className="lesson-controls">
+              <button className="text-button" onClick={match.home}>Exit tutorial</button>
+              {match.lessonDone && <button className="primary" onClick={nextLesson}>{!match.lessonPass ? 'Retry lesson' : match.lesson === lessons.length - 1 ? 'Finish tutorial' : 'Next lesson'}</button>}
+            </div>}
             <button className="text-button" onClick={() => open('history')}><Icon name="time" size={16}/>History</button>
           </footer>}
         </section>
@@ -209,10 +225,8 @@ export default function App() {
               onPreview={setIdentityPreview} onChoose={match.selectIdentity}/>}
             <Queue board={board} active={isTurn ? usable : undefined} choices={choices} selected={tile}
               previewPawn={choosing ? identityPreview : null} onTile={canInteract ? onTile : undefined}/>
-            {privateView?.chosen && <Dossier own={privateView} board={board} hidden={hidden} onToggle={() => setHidden(value => !value)}/>}
-            {mode === 'tutorial' && match.lessonDone && <section className="card lesson-result"><h2>{match.lessonPass ? 'Well played' : 'Practice again'}</h2>
-              <button className="primary" onClick={() => match.lessonPass && match.lesson === lessons.length - 1 ? match.home() : match.tutorial(match.lesson + (match.lessonPass ? 1 : 0))}>{!match.lessonPass ? 'Retry lesson' : match.lesson === lessons.length - 1 ? 'Finish tutorial' : 'Next lesson'}</button>
-            </section>}
+            {privateView?.chosen && <Dossier own={privateView} board={board} hidden={hidden} highlighted={showQuarry}
+              onToggle={toggleConceal} onHighlight={() => setShowQuarry(value => !value)}/>}
             {!finished && !choosing && mode !== 'tutorial' && <div className="game-controls">
               {mode === 'observe' && <><button className="secondary-button" onClick={match.togglePause}>{match.paused ? 'Resume' : 'Pause'}</button>
                 {match.paused && <button className="secondary-button" onClick={match.stepOnce}>Single turn</button>}</>}
@@ -223,15 +237,15 @@ export default function App() {
           </>}
         </aside>
       </div>
-      <footer className="page-footer"><span>ENTHRONE</span><span>Designed by Sawyer West</span></footer>
     </main>
     {dialog === 'rules' && <Modal title="How to play" close={() => open(null)}><Rules start={() => match.tutorial()}/></Modal>}
     {dialog === 'history' && <Modal title="Move history" close={() => open(null)}><History board={board}/></Modal>}
     {dialog === 'settings' && <Modal title="Settings" close={() => open(null)}>
       <div className="settings-list">
-        <label>Appearance<select value={settings.theme} onChange={event => match.setSettings({ ...settings, theme: event.target.value as 'light' | 'dark' })}><option value="light">Ivory</option><option value="dark">Midnight</option></select></label>
+        <label>Appearance<select value={settings.theme} onChange={event => match.setSettings({ ...settings, theme: event.target.value as 'light' | 'dark' })}><option value="dark">Midnight</option><option value="light">Ivory</option></select></label>
         <label>Monochrome pawns<input type="checkbox" checked={settings.monochrome} onChange={event => match.setSettings({ ...settings, monochrome: event.target.checked })}/></label>
-        <label>Sound effects<input type="checkbox" checked={settings.sound} onChange={event => match.setSettings({ ...settings, sound: event.target.checked })}/></label>
+        <label>Red–green colorblind mode<input type="checkbox" checked={settings.colorblind} onChange={event => match.setSettings({ ...settings, colorblind: event.target.checked })}/></label>
+        <label>Sound effects<input type="checkbox" checked={settings.sound} onChange={event => { if (event.target.checked) armAudio(); match.setSettings({ ...settings, sound: event.target.checked }); }}/></label>
         <label>Random first player in new offline matches<input type="checkbox" checked={settings.randomFirst} onChange={event => match.setSettings({ ...settings, randomFirst: event.target.checked })}/></label>
         <label>Animations<input type="checkbox" checked={settings.motion} onChange={event => match.setSettings({ ...settings, motion: event.target.checked })}/></label>
       </div>
@@ -262,6 +276,7 @@ export default function App() {
     </Modal>}
   </>;
 }
+
 
 
 

@@ -1,4 +1,4 @@
-name: Build and deploy Enthrone
+name: Build and deploy Regalia
 on:
   pull_request:
   push:
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: enthrone-${{ github.ref }}
+  group: regalia-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -25,7 +25,7 @@ jobs:
       - run: pnpm test
       - run: pnpm build
         env:
-          VITE_MULTIPLAYER_URL: ${{ vars.VITE_MULTIPLAYER_URL }}
+          VITE_MULTIPLAYER_URL: ${{ vars.VITE_MULTIPLAYER_URL || (github.repository == 'kircherlabs/regalia' && 'https://regalia-royal-court-rooms.daavidr.chatgpt.site') || '' }}
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'
         with:
@@ -50,4 +50,8 @@ jobs:
           curl --fail --retry 5 --retry-all-errors "${PAGES_URL%/}/manifest.webmanifest"
         env:
           PAGES_URL: ${{ steps.publish.outputs.page_url }}
+      - name: Verify public room API
+        if: github.repository == 'kircherlabs/regalia'
+        run: curl --fail --retry 3 --retry-all-errors 'https://regalia-royal-court-rooms.daavidr.chatgpt.site/api/health'
+
 

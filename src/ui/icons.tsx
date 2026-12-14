@@ -38,6 +38,7 @@ const ui = {
   pair: <><path d="M2 20v-2a5 5 0 0 1 10 0v2m2-6a5 5 0 0 1 8 4v2"/><circle cx="7" cy="7" r="3"/><path d="M15 4a3 3 0 1 1 0 6"/></>,
   online: <><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c4 5 4 13 0 18-4-5-4-13 0-18z"/></>,
   eye: <><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></>,
+  target: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></>,
   time: <><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></>,
   close: <path d="m6 6 12 12M18 6 6 18"/>,
   flag: <><path d="M5 21V4m0 1c7-4 7 4 14 0v10c-7 4-7-4-14 0"/></>,

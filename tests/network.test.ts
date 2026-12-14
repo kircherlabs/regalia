@@ -74,7 +74,7 @@ test('private rooms sync two authenticated seats, protect identities and reconne
 });
 
 test('room sessions and the committed board survive reopening the database', async t => {
-  const folder = await mkdtemp(join(tmpdir(), 'enthrone-test-'));
+  const folder = await mkdtemp(join(tmpdir(), 'regalia-test-'));
   const file = join(folder, 'rooms.sqlite');
   t.after(() => rm(folder, { recursive: true, force: true }));
   const rooms = openRooms(file);

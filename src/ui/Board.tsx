@@ -9,21 +9,23 @@ import { JUNCTIONS, OUTLINE, PANELS } from './geometry.ts';
 type Props = {
   board: Public; selected?: Pawn | null; playable?: Set<Pawn>; marked?: Move[];
   preview?: boolean; intent?: Space | null;
+  tracking?: { chosen: Pawn; quarry: readonly Pawn[] };
   invalid?: Space | null; onSpace?: (space: Space) => void; onClear?: () => void;
 };
 const labels = Object.keys(PANELS) as Space[];
 
-export function Board({ board, selected, playable, marked = [], preview, intent, invalid, onSpace, onClear }: Props) {
+export function Board({ board, selected, playable, marked = [], preview, intent, tracking, invalid, onSpace, onClear }: Props) {
   const occupied = occupants(board);
   const marks = new Map(marked.map(move => [move.to, move]));
   const last = board.history.at(-1);
+  const tracked = (pawn: Pawn) => tracking?.chosen === pawn ? 'chosen' : tracking?.quarry.includes(pawn) ? 'quarry' : null;
   function keyAction(event: KeyboardEvent<SVGGElement>, space: Space) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       onSpace?.(space);
     }
   }
-  return <svg className="game-board" viewBox="-67 -59 1394 1341" role="group" aria-label="Enthrone game board" onClick={onClear}>
+  return <svg id="regalia-board" className="game-board" viewBox="-67 -59 1394 1341" role="group" aria-label="Regalia game board" onClick={onClear}>
     <defs>
       <pattern id="closed-pattern" width="24" height="24" patternTransform="rotate(42)" patternUnits="userSpaceOnUse"><path d="M0 0v24" stroke="#d5c6b7" opacity=".14" strokeWidth="4"/></pattern>
     </defs>
@@ -37,7 +39,8 @@ export function Board({ board, selected, playable, marked = [], preview, intent,
       const mark = marks.get(space);
       const closed = board.closed.includes(space);
       const active = mark || (pawn && playable?.has(pawn));
-      const label = pawn ? pawn + ' on ' + style.label : style.label;
+      const role = pawn && tracked(pawn);
+      const label = pawn ? pawn + ' on ' + style.label + (role === 'chosen' ? ' · your Chosen Pawn' : role === 'quarry' ? ' · your Quarry' : '') : style.label;
       const description = closed ? ' · closed' : mark ? (mark.capture ? ' · legal capture' : ' · legal destination')
         + (preview ? ' after choosing a tile' : '') : active ? ' · available' : '';
       const kind = mark?.capture ? 'capture' : space === REGALIA ? 'claim' : 'quiet';
@@ -68,7 +71,9 @@ export function Board({ board, selected, playable, marked = [], preview, intent,
       if (!space) return null;
       const [x, y] = PANELS[space].at;
       const state = selected === pawn ? ' selected' : playable && !playable.has(pawn) ? ' subdued' : playable ? ' available' : '';
+      const role = tracked(pawn);
       return <g key={pawn} className={'board-token' + state} data-pawn={pawn} pointerEvents="none" style={{ transform: 'translate('+x+'px,'+y+'px)' }}>
+        {role && <circle r="78" className={'identity-ring ' + role}/>}
         {selected === pawn && <circle r="68" className="selection-halo"/>}
         <circle className="token-shadow" cy="5" r="53"/>
         <circle className="token-disc" r="53"/>
@@ -79,4 +84,5 @@ export function Board({ board, selected, playable, marked = [], preview, intent,
     })}
   </svg>;
 }
+
 

@@ -9,7 +9,7 @@ for (const file of files) digest.update(await readFile(join('dist', file)));
 const build = digest.digest('hex').slice(0, 14);
 await writeFile('dist/.nojekyll', '');
 await writeFile('dist/sw.js', `
-const prefix = 'enthrone-' + new URL(self.registration.scope).pathname + '-';
+const prefix = 'regalia-' + new URL(self.registration.scope).pathname + '-';
 const cacheName = prefix + '${build}';
 const assets = new Set(${JSON.stringify(files)}.map(file => new URL(file, self.registration.scope).href));
 const index = new URL('index.html', self.registration.scope).href;
@@ -36,4 +36,5 @@ self.addEventListener('fetch', event => {
   event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(url.href, { ignoreVary: true })) || fetch(event.request)));
 });
 `);
+
 

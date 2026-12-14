@@ -21,10 +21,17 @@ export function Modal({ title, children, close }: { title: string; children: Rea
   </dialog>;
 }
 
-export function Dossier({ own, board, hidden, onToggle }: { own: Private; board: Public; hidden: boolean; onToggle: () => void }) {
+export function Dossier({ own, board, hidden, highlighted, onToggle, onHighlight }: {
+  own: Private; board: Public; hidden: boolean; highlighted: boolean; onToggle: () => void; onHighlight: () => void;
+}) {
   if (!own.chosen) return null;
   return <section className="card dossier">
-    <div className="panel-heading"><h2>Your identity</h2><button type="button" className="text-button" onClick={onToggle}><Icon name="eye" size={18}/>{hidden ? 'Reveal' : 'Conceal'}</button></div>
+    <div className="panel-heading dossier-heading"><h2>Your identity</h2><div className="dossier-actions">
+      {!hidden && <button type="button" className="text-button quarry-toggle" aria-pressed={highlighted} aria-controls="regalia-board" onClick={onHighlight}>
+        <Icon name="target" size={16}/>{highlighted ? 'Hide Quarry' : 'Show Quarry'}
+      </button>}
+      <button type="button" className="text-button" onClick={onToggle}><Icon name="eye" size={18}/>{hidden ? 'Reveal' : 'Conceal'}</button>
+    </div></div>
     {hidden ? <div className="secret-blank"><Icon name="lock"/>Identity concealed</div> : <>
       <div className="identity"><PawnBadge pawn={own.chosen} size={34} className="identity-emblem"/><div><span className="kicker">CHOSEN PAWN</span><h3>{own.chosen}</h3></div></div>
       <span className="quarry-heading">Your Quarry</span>

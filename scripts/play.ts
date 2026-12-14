@@ -25,5 +25,6 @@ roomServer(process.env.DATABASE_PATH || 'rooms.sqlite', ['http://localhost:' + p
     else createReadStream(file).pipe(response);
     return true;
   },
-).listen(port, host, () => console.log('Open http://' + host + ':' + port + prefix + '/ to play Enthrone.'));
+).listen(port, host, () => console.log('Open http://' + host + ':' + port + prefix + '/ to play Regalia.'));
+
 

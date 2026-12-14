@@ -1,6 +1,6 @@
 # Rules interpretation
 
-The primary reference is **Enthrone Rules 1.0**, pages 1–4. The publisher supplied the Quarry mapping and confirmed the four florette connections. This document describes behavior where the printed rules require a digital interpretation.
+The primary reference is **Regalia Rules 1.0**, pages 1–4. The publisher supplied the Quarry mapping and confirmed the four florette connections. This document describes behavior where the printed rules require a digital interpretation.
 
 ## Board and actions
 
@@ -19,4 +19,5 @@ The primary reference is **Enthrone Rules 1.0**, pages 1–4. The publisher supp
 4. The fourth overall capture loses for the acting player unless an earlier victory condition decides the result.
 
 The rulebook has no passing, forced repetition, or turn-limit rule. Repeated positions remain playable. The digital edition uses a defensive draw if an active player has zero generated legal moves because the printed rules do not provide a pass. Neither defensive draw occurred in the 10,000-game test run. Resignation is a digital match control.
+
 

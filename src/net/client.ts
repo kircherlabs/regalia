@@ -1,7 +1,8 @@
 import type { Command, Connection, Snapshot, Welcome } from './protocol.ts';
+import { readWithLegacyKey } from '../storage.ts';
 
 const base = (import.meta.env.VITE_MULTIPLAYER_URL || '').replace(/\/+$/, '');
-const key = 'enthrone-room-v1';
+const key = 'regalia-room-v1';
 async function send<T>(path: string, body?: object, token?: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(base + '/api/' + path, {
     method: body ? 'POST' : 'GET', signal, cache: 'no-store',
@@ -24,7 +25,7 @@ export function storeRoom(connection: Connection) {
 }
 export function savedRoom(): Connection | null {
   try {
-    const value = JSON.parse(localStorage.getItem(key) || 'null');
+    const value = JSON.parse(readWithLegacyKey(key) || 'null');
     return value && /^[A-Z2-9]{10}$/.test(value.code) && typeof value.token === 'string' && [0, 1].includes(value.seat) ? value : null;
   } catch { return null; }
 }

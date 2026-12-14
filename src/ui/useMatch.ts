@@ -5,7 +5,7 @@ import { choose, other, play, resign, setup, view } from '../game/rules.ts';
 import type { Game, Move, Pawn, Player } from '../game/rules.ts';
 import { createRoom, getRoom, joinRoom, savedRoom, sendCommand, storeRoom } from '../net/client.ts';
 import type { Connection, Snapshot, Welcome } from '../net/protocol.ts';
-import { applySettings, readSaves, readSettings, sound, writeSaves } from './session.ts';
+import { applySettings, armAudio, cueForMove, readSaves, readSettings, sound, writeSaves } from './session.ts';
 import type { LocalMode, Mode } from './session.ts';
 import { lessons, makeLesson } from './tutorial.ts';
 
@@ -34,10 +34,12 @@ export function useMatch() {
   const [paused, setPaused] = useState(false);
   const [step, setStep] = useState(false);
   const [lesson, setLesson] = useState(0);
-  const [lessonDone, finishLesson] = useState(false);
-  const [lessonPass, setLessonPass] = useState(false);
+  const [lessonResult, setLessonResult] = useState<'success' | 'retry' | null>(null);
+  const lessonDone = mode === 'tutorial' && lessonResult !== null;
+  const lessonPass = lessonResult === 'success';
+  const heard = useRef<{ scope: string; number: number } | null>(null);
 
-  const match = mode === 'online' ? snapshot : game && view(game, mode === 'observe' || handoff !== null ? null : seat);
+  const match = mode === 'home' ? null : mode === 'online' ? snapshot : game && view(game, mode === 'observe' || handoff !== null ? null : seat);
   const board = match?.board;
   const privateView = match?.private ?? null;
   const isTurn = !!board && board.phase === 'playing' && privateView?.chosen && match?.seat === board.turn && handoff === null && !lessonDone;
@@ -45,6 +47,16 @@ export function useMatch() {
   const aiThinking = !!(game && aiSeat !== null && game.board.phase !== 'finished' && !aiFailure &&
     (game.board.phase === 'choosing' ? !game.seats[aiSeat].chosen : game.board.turn === aiSeat && (!paused || step)));
   useEffect(() => applySettings(settings), [settings]);
+  useEffect(() => {
+    const scope = mode === 'online' ? 'online/' + connection?.code + '/' + snapshot?.round : mode;
+    const move = board?.history.at(-1);
+    const number = move?.number ?? 0;
+    const last = heard.current;
+    heard.current = { scope, number };
+    if (settings.sound && move && last?.scope === scope && number > last.number) {
+      sound(cueForMove(move, mode === 'local' || mode === 'observe' ? null : privateView?.chosen ?? null));
+    }
+  }, [board, connection?.code, mode, privateView?.chosen, settings.sound, snapshot?.round]);
 
   function commit(next: Game, kind: Mode = mode, difficulty: Level = level) {
     gameRef.current = next;
@@ -57,6 +69,7 @@ export function useMatch() {
     });
   }
   function start(kind: LocalMode, randomFirst = mode === kind || settings.randomFirst) {
+    if (settings.sound) armAudio();
     setDialog(null);
     setNotice('');
     setAIFailure('');
@@ -71,6 +84,7 @@ export function useMatch() {
   function resume(kind: LocalMode) {
     const save = saves[kind];
     if (!save) return;
+    if (settings.sound) armAudio();
     const { game: next } = save;
     setNotice('');
     setAIFailure('');
@@ -86,6 +100,9 @@ export function useMatch() {
     commit(next, kind, save.level);
   }
   function home() {
+    setLessonResult(null);
+    gameRef.current = null;
+    setGame(null);
     setMode('home');
     setNotice('');
     setDialog(null);
@@ -93,8 +110,8 @@ export function useMatch() {
     setSnapshot(null);
   }
   function tutorial(index = 0) {
-    finishLesson(false);
-    setLessonPass(false);
+    if (settings.sound) armAudio();
+    setLessonResult(null);
     setLesson(index);
     setHandoff(null);
     setSeat(0);
@@ -127,17 +144,14 @@ export function useMatch() {
         if (gameRef.current !== game) return;
         try {
           const next = kind === 'choose' ? choose(game, aiSeat, data.result as Pawn) : play(game, aiSeat, data.result as Move);
-          if (kind === 'move') {
-            setStep(false);
-            if (settings.sound) sound(!!(data.result as Move).capture);
-          }
+          if (kind === 'move') setStep(false);
           commit(next);
         } catch { fail(); }
       };
       worker.postMessage(task);
     }, kind === 'choose' ? 110 : mode === 'observe' ? 500 : 260);
     return () => { window.clearTimeout(timer); window.clearTimeout(watchdog); worker?.terminate(); };
-  }, [aiThinking, game, aiSeat, level, mode, aiRetry, settings.sound]);
+  }, [aiThinking, game, aiSeat, level, mode, aiRetry]);
   function retryAI() { setAIFailure(''); setAIRetry(value => value + 1); }
   function acceptRoom(value: Welcome) {
     setConnection(value.connection);
@@ -153,6 +167,7 @@ export function useMatch() {
   }
   async function connect(action: 'host' | 'join' | 'resume', code: string, experienced = false) {
     if (submitting.current) return;
+    if (settings.sound) armAudio();
     submitting.current = true;
     setPending(true);
     setNotice('');
@@ -195,6 +210,7 @@ export function useMatch() {
     finally { submitting.current = false; setPending(false); }
   }
   function selectIdentity(pawn: Pawn) {
+    if (settings.sound) armAudio();
     if (mode === 'online' && snapshot) { void onlineAction({ kind: 'choose', pawn, round: snapshot.round }); return; }
     const current = gameRef.current;
     if (!current || current.seats[seat].chosen) return;
@@ -207,8 +223,8 @@ export function useMatch() {
   }
   function makeMove(move: Move) {
     if (!isTurn || submitting.current) return;
+    if (settings.sound) armAudio();
     if (mode === 'online' && snapshot) {
-      if (settings.sound) sound(!!move.capture);
       void onlineAction({ kind: 'move', move, round: snapshot.round, version: snapshot.version });
       return;
     }
@@ -216,9 +232,8 @@ export function useMatch() {
     if (!current || current.board !== board) return;
     try {
       const next = play(current, seat, move);
-      if (settings.sound) sound(!!move.capture);
       if (mode === 'local' && !next.board.result) setHandoff(next.board.turn);
-      if (mode === 'tutorial') { finishLesson(true); setLessonPass(lessons[lesson].goal(move)); }
+      if (mode === 'tutorial') setLessonResult(lessons[lesson].goal(move) ? 'success' : 'retry');
       commit(next);
       setNotice('');
     } catch (error) { setNotice(message(error)); }
@@ -245,5 +260,6 @@ export function useMatch() {
     paused, togglePause, stepOnce: () => setStep(true), tutorial, lesson, lessonDone, lessonPass,
   };
 }
+
 
 
